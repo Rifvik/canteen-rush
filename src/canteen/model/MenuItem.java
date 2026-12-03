@@ -7,6 +7,9 @@ import canteen.exception.OutOfStockException;
  * Implements Preparable and Comparable for polymorphic kitchen handling and sorted display.
  */
 public abstract class MenuItem implements Preparable, Comparable<MenuItem> {
+    /** Items at or below this stock level are flagged as "low stock" on the menu. */
+    public static final int LOW_STOCK_THRESHOLD = 5;
+
     private final String id;
     private final String name;
     private final double basePrice;
@@ -41,6 +44,11 @@ public abstract class MenuItem implements Preparable, Comparable<MenuItem> {
         return prepSeconds;
     }
 
+    /** Prep time rounded up to whole minutes, for display. */
+    public int getPrepMinutes() {
+        return (prepSeconds + 59) / 60;
+    }
+
     public int getDefaultStock() {
         return defaultStock;
     }
@@ -64,6 +72,34 @@ public abstract class MenuItem implements Preparable, Comparable<MenuItem> {
             throw new OutOfStockException(name, stock);
         }
         stock -= quantity;
+    }
+
+    /**
+     * Returns previously reserved stock (e.g. when a queued order is cancelled).
+     */
+    public synchronized void release(int quantity) {
+        if (quantity > 0) {
+            stock += quantity;
+        }
+    }
+
+    public synchronized boolean isLowStock() {
+        return stock > 0 && stock <= LOW_STOCK_THRESHOLD;
+    }
+
+    /** Whether the Extra Cheese add-on makes sense for this item. Subclasses opt in. */
+    public boolean allowsExtraCheese() {
+        return false;
+    }
+
+    /** Whether the Large Size add-on makes sense for this item. Subclasses opt in. */
+    public boolean allowsLargeSize() {
+        return false;
+    }
+
+    /** Non-vegetarian items return false so the menu can label and filter them. */
+    public boolean isVegetarianFriendly() {
+        return true;
     }
 
     public synchronized void restockDefault() {

@@ -16,16 +16,28 @@ public class Order {
     private final String customerName;
     private final List<Orderable> items;
     private final String timestamp;
+    private final PaymentMethod paymentMethod;
+    private final long placedAtMillis;
     private volatile OrderStatus status;
     private volatile String assignedCook;
+    private volatile long prepStartedAtMillis;
+    private volatile long readyAtMillis;
+    /** When the cook's estimated cooking time ran out; the order then waits for staff to mark it ready. */
+    private volatile long cookedAtMillis;
 
     public Order(int id, String customerName, List<Orderable> items) {
+        this(id, customerName, items, PaymentMethod.CASH);
+    }
+
+    public Order(int id, String customerName, List<Orderable> items, PaymentMethod paymentMethod) {
         this.id = id;
         this.customerName = customerName;
         // Defensive copy so clearing the caller's cart does not mutate this Order.
         this.items = Collections.unmodifiableList(new ArrayList<>(items));
         this.timestamp = LocalTime.now().format(TIME_FMT);
         this.status = OrderStatus.PLACED;
+        this.paymentMethod = paymentMethod != null ? paymentMethod : PaymentMethod.CASH;
+        this.placedAtMillis = System.currentTimeMillis();
     }
 
     public int getId() {
@@ -50,6 +62,82 @@ public class Order {
 
     public void setStatus(OrderStatus status) {
         this.status = status;
+        long now = System.currentTimeMillis();
+        if (status == OrderStatus.PREPARING) {
+            prepStartedAtMillis = now;
+        } else if (status == OrderStatus.READY) {
+            readyAtMillis = now;
+        }
+    }
+
+    public PaymentMethod getPaymentMethod() {
+        return paymentMethod;
+    }
+
+    public long getPlacedAtMillis() {
+        return placedAtMillis;
+    }
+
+    public long getReadyAtMillis() {
+        return readyAtMillis;
+    }
+
+    /** Called by the cook when the dish's prep time has run out; staff still has to confirm it is ready. */
+    public void markCooked() {
+        if (status == OrderStatus.PREPARING && cookedAtMillis == 0) {
+            cookedAtMillis = System.currentTimeMillis();
+        }
+    }
+
+    /** True once the cooking time is over but staff has not yet marked the order ready for pickup. */
+    public boolean isAwaitingStaff() {
+        return status == OrderStatus.PREPARING && cookedAtMillis > 0;
+    }
+
+    /** First word of the customer's name, used on public boards to avoid showing full names. */
+    public String getDisplayName() {
+        String trimmed = customerName.trim();
+        int space = trimmed.indexOf(' ');
+        return space > 0 ? trimmed.substring(0, space) : trimmed;
+    }
+
+    /** Whole seconds of cooking left for an order that is being prepared (0 otherwise). */
+    public int getRemainingPrepSeconds() {
+        if (status != OrderStatus.PREPARING || prepStartedAtMillis == 0 || cookedAtMillis > 0) {
+            return 0;
+        }
+        long elapsed = System.currentTimeMillis() - prepStartedAtMillis;
+        long remaining = getPrepSeconds() * 1000L - elapsed;
+        return (int) Math.max(0, Math.ceil(remaining / 1000.0));
+    }
+
+    /** 0-100 cooking progress for an order that is being prepared. */
+    public int getProgressPercent() {
+        if (status == OrderStatus.READY || status == OrderStatus.COLLECTED) {
+            return 100;
+        }
+        if (status != OrderStatus.PREPARING || prepStartedAtMillis == 0 || getPrepSeconds() == 0) {
+            return 0;
+        }
+        long elapsed = System.currentTimeMillis() - prepStartedAtMillis;
+        return (int) Math.min(100, elapsed * 100 / (getPrepSeconds() * 1000L));
+    }
+
+    /** Seconds between placing the order and it becoming ready (only for finished orders). */
+    public long getWaitSeconds() {
+        if (readyAtMillis == 0) {
+            return 0;
+        }
+        return Math.max(0, (readyAtMillis - placedAtMillis) / 1000);
+    }
+
+    /** Number of identical base menu items in this order, keyed by menu item. */
+    public java.util.Map<MenuItem, Integer> getItemCounts() {
+        java.util.Map<MenuItem, Integer> counts = new java.util.LinkedHashMap<>();
+        for (Orderable item : items) {
+            counts.merge(item.getBaseItem(), 1, Integer::sum);
+        }
+        return counts;
     }
 
     public String getAssignedCook() {
@@ -60,12 +148,20 @@ public class Order {
         this.assignedCook = assignedCook;
     }
 
-    public double getTotal() {
+    public double getSubtotal() {
         double sum = 0.0;
         for (Orderable item : items) {
             sum += item.getPrice();
         }
         return sum;
+    }
+
+    public double getDiscount() {
+        return ComboDeal.discountFor(items);
+    }
+
+    public double getTotal() {
+        return Math.max(0.0, getSubtotal() - getDiscount());
     }
 
     /**
@@ -94,7 +190,14 @@ public class Order {
             sb.append(String.format("%-28s AED %6.2f%n", item.getDescription(), item.getPrice()));
         }
         sb.append("----------------------------------------\n");
+        double discount = getDiscount();
+        if (discount > 0) {
+            sb.append(String.format("%-28s AED %6.2f%n", "Subtotal", getSubtotal()));
+            sb.append(String.format("%-28s AED %6.2f%n",
+                    "Combo discount (x" + ComboDeal.countCombos(items) + ")", -discount));
+        }
         sb.append(String.format("%-28s AED %6.2f%n", "TOTAL", getTotal()));
+        sb.append("Payment: ").append(paymentMethod.getLabel()).append('\n');
         sb.append("========================================\n");
         return sb.toString();
     }
