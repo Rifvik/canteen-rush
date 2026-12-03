@@ -1,5 +1,7 @@
 *.class
 out/
 data/
+docs/
+.vercel/
 .DS_Store
 Thumbs.db

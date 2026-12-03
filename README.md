@@ -50,12 +50,14 @@ A modular, multithreaded campus canteen order and kitchen simulator built **100%
 | Concept / Pattern | Implementation in Canteen Rush |
 | --- | --- |
 | **Abstraction & Inheritance** | Abstract `MenuItem` extended by `FoodItem`, `BeverageItem`, `DessertItem`; `CanteenRushFrame extends JFrame`; `InvalidOrderException` & `OutOfStockException` extend `CanteenException`. |
-| **Interfaces & Polymorphism** | `Preparable`, `Comparable<MenuItem>`, `Orderable`, `OrderListener`, `Runnable`, plus Swing listeners (`ActionListener`, `ListSelectionListener`, `ChangeListener`). |
+| **Interfaces & Polymorphism** | `Preparable`, `Comparable<MenuItem>`, `Comparator<MenuItem>` (`BY_PRICE`, `BY_PREP_TIME`, `BY_STOCK_DESC`), `Orderable`, `OrderListener`, `Runnable`, `javax.swing.Icon` (`StatusBadgeIcon`), plus Swing listeners (`ActionListener`, `ListSelectionListener`, `ChangeListener`). |
+| **Factory Method & Singleton** | `MenuItemFactory` centralizes concrete `MenuItem` subclass instantiation; thread-safe `CanteenConfig` Singleton holds shared configuration (`cookCount`, `currencyCode`, `readyExpiryMillis`). |
+| **Command & Adapter Patterns** | Swing `AbstractAction` commands for Restock / Rush Hour controls; `WindowAdapter` for graceful shutdown on close. |
 | **Decorator Pattern** | Custom `Orderable` / `AddOnDecorator` (`ExtraCheeseDecorator`, `LargeSizeDecorator`) for meal add-ons; Swing `JScrollPane` and `CompoundBorder` for GUI decoration. |
 | **Observer Pattern** | Custom `OrderListener` notified by `KitchenManager` (marshaled onto the Swing EDT via `SwingUtilities.invokeLater`); Swing Delegation Event Model & `DefaultListModel`. |
-| **Composite Pattern** | Nested Swing `JPanel` containers composing leaf components (`JLabel`, `JButton`, `JCheckBox`, `JTextField`). |
+| **Composite Pattern** | Nested Swing `JPanel` containers composing leaf components (`JLabel`, `JButton`, `JCheckBox`, `JTextField`, `JComboBox`). |
 | **Strategy Pattern** | Interchangeable Swing Layout Managers (`BorderLayout`, `GridLayout`, `BoxLayout`, `FlowLayout`) and custom `ListCellRenderer`s. |
-| **Exception Handling** | Custom checked exception hierarchy (`try-catch` in UI/web handlers), `InterruptedException` in `CookWorker`, and `try-with-resources` `IOException` handling in `FileStorageManager`. |
+| **Exception Handling & Assertions** | Custom checked exception hierarchy (`try-catch-finally` in UI/web handlers), `InterruptedException` in `CookWorker`, `try-with-resources` `IOException` handling in `FileStorageManager`, and Java `assert` invariants (`stock >= 0`) checked with `-ea`. |
 | **Multithreading & Synchronization** | 3 daemon `CookWorker` threads, FIFO `BlockingQueue`, `synchronized (inventoryLock)`, `volatile` fields, `AtomicInteger`, and `CopyOnWriteArrayList`. |
 | **Defensive Copying** | `Order` stores `Collections.unmodifiableList(new ArrayList<>(items))` so clearing the cart never mutates submitted orders. |
 | **File Handling (`java.io`)** | `BufferedReader`, `BufferedWriter`, `FileReader`, `FileWriter`, and `File` managing CSV logs, inventory snapshots, and `.txt` receipts. |
@@ -76,7 +78,9 @@ canteen-rush/
     │   └── OutOfStockException.java     # Inventory invariant violation
     ├── model/
     │   ├── Preparable.java              # Interface for kitchen items
-    │   ├── MenuItem.java                # Abstract base class (Preparable, Comparable)
+    │   ├── MenuItem.java                # Abstract base class (Preparable, Comparable, Comparators, assertions)
+    │   ├── MenuItemFactory.java         # Factory Method for FoodItem / BeverageItem / DessertItem
+    │   ├── CanteenConfig.java           # Thread-safe Singleton configuration
     │   ├── FoodItem.java                # Concrete subclass (Food)
     │   ├── BeverageItem.java            # Concrete subclass (Beverage)
     │   ├── DessertItem.java             # Concrete subclass (Dessert)
@@ -94,12 +98,13 @@ canteen-rush/
     │   ├── FileStorageManager.java      # CSV & receipt File I/O persistence
     │   └── KitchenManager.java          # 3 cook threads, BlockingQueue, sync, Subject
     ├── ui/
-    │   ├── CanteenRushFrame.java        # Swing JFrame GUI
+    │   ├── StatusBadgeIcon.java         # Custom javax.swing.Icon badge renderer
+    │   ├── CanteenRushFrame.java        # Swing JFrame GUI (Command AbstractAction, Comparator sort, finally)
     │   └── CanteenRushApp.java          # Desktop Swing entry point
     └── web/
         └── CanteenWebServer.java        # 100% Pure Java HTTP server (Vercel web app)
 test/canteen/
-    └── CanteenRushTests.java            # 40 automated tests (model, kitchen threads, web app), no external JARs
+    └── CanteenRushTests.java            # 44 automated tests (model, CSF213 patterns, kitchen threads, web app), no external JARs
 ```
 
 ---
@@ -150,13 +155,13 @@ The tests use plain Java (no JUnit), so they need nothing beyond the JDK. They c
 ```powershell
 $files = Get-ChildItem -Recurse -Filter *.java src, test | ForEach-Object { $_.FullName }
 javac -encoding UTF-8 -d out $files
-java -cp out canteen.CanteenRushTests
+java -ea -cp out canteen.CanteenRushTests
 ```
 
 **macOS / Linux:**
 ```bash
 javac -encoding UTF-8 -d out $(find src test -name "*.java")
-java -cp out canteen.CanteenRushTests
+java -ea -cp out canteen.CanteenRushTests
 ```
 
 The run takes under 10 seconds and exits with status 1 if any test fails. The Vercel container only compiles `src/`, so tests are not shipped.
