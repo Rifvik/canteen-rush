@@ -1,0 +1,18 @@
+# Stage 1: Compile pure Java 21 sources
+FROM eclipse-temurin:21-jdk-alpine AS builder
+WORKDIR /build
+COPY src ./src
+RUN mkdir -p out && \
+    find src -name "*.java" > sources.txt && \
+    javac -d out @sources.txt
+
+# Stage 2: Minimal Java 21 JRE runtime for Vercel Container Function
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+COPY --from=builder /build/out ./out
+
+ENV PORT=80
+ENV CANTEEN_DATA_DIR=/tmp/canteen-data
+EXPOSE 80
+
+CMD ["java", "-cp", "out", "canteen.web.CanteenWebServer"]

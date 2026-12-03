@@ -41,19 +41,29 @@ src/canteen/
 │   └── KitchenManager.java          # Thread pool, BlockingQueue, stock sync, Subject
 └── ui/
     ├── CanteenRushFrame.java        # Swing JFrame UI (Observer, Composite, Strategy, Decorator)
-    └── CanteenRushApp.java          # Application entry point
+    └── CanteenRushApp.java          # Desktop Swing entry point
+└── web/
+    └── CanteenWebServer.java        # 100% Pure Java HTTP web server (zero JS, Vercel container)
 ```
 
 ## Requirements
 
 - **JDK 17+** (tested on JDK 21)
 
-## How to Compile & Run
+## How to Compile & Run (Desktop Swing GUI)
 
 ```bash
-javac -d out src/canteen/exception/*.java src/canteen/model/*.java src/canteen/service/*.java src/canteen/ui/*.java
+javac -d out src/canteen/exception/*.java src/canteen/model/*.java src/canteen/service/*.java src/canteen/ui/*.java src/canteen/web/*.java
 java -cp out canteen.ui.CanteenRushApp
 ```
+
+## How to Run (Pure-Java Web Mode / Vercel Container)
+
+```bash
+PORT=8080 java -cp out canteen.web.CanteenWebServer
+```
+
+Deployed to Vercel as an OCI container via `Dockerfile.vercel` (100% Java, zero JavaScript).
 
 On Windows PowerShell:
 

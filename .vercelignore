@@ -1,0 +1,6 @@
+docs/
+out/
+data/
+.git/
+*.docx
+*.pdf
