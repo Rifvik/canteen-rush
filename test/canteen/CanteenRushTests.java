@@ -4,18 +4,21 @@ import canteen.exception.InvalidOrderException;
 import canteen.exception.OutOfStockException;
 import canteen.model.BaseOrderLine;
 import canteen.model.BeverageItem;
+import canteen.model.CanteenConfig;
 import canteen.model.ComboDeal;
 import canteen.model.DessertItem;
 import canteen.model.ExtraCheeseDecorator;
 import canteen.model.FoodItem;
 import canteen.model.LargeSizeDecorator;
 import canteen.model.MenuItem;
+import canteen.model.MenuItemFactory;
 import canteen.model.Order;
 import canteen.model.OrderStatus;
 import canteen.model.Orderable;
 import canteen.model.PaymentMethod;
 import canteen.service.FileStorageManager;
 import canteen.service.KitchenManager;
+import canteen.ui.StatusBadgeIcon;
 import canteen.web.CanteenWebServer;
 import com.sun.net.httpserver.HttpServer;
 
@@ -680,10 +683,52 @@ public final class CanteenRushTests {
         });
     }
 
+    private static void patternTests() {
+        System.out.println("OOP & Design Patterns (CSF213)");
+
+        test("Factory Method creates Food, Beverage, Dessert and rejects unknown category", () -> {
+            MenuItem f = MenuItemFactory.createItem("food", "FX", "Wrap", 12.0, 60, 5, true);
+            MenuItem b = MenuItemFactory.createItem("beverage", "BX", "Cola", 6.0, 30, 10, true);
+            MenuItem d = MenuItemFactory.createItem("dessert", "DX", "Cake", 9.0, 45, 4, false);
+            ok(f instanceof FoodItem && b instanceof BeverageItem && d instanceof DessertItem, "concrete subclasses");
+            boolean threw = false;
+            try {
+                MenuItemFactory.createItem("snack", "SX", "Chips", 5.0, 10, 5, true);
+            } catch (IllegalArgumentException ex) {
+                threw = true;
+            }
+            ok(threw, "unknown category rejected");
+        });
+
+        test("Singleton CanteenConfig returns the same instance with shared settings", () -> {
+            CanteenConfig c1 = CanteenConfig.getInstance();
+            CanteenConfig c2 = CanteenConfig.getInstance();
+            ok(c1 == c2, "same singleton instance");
+            eq(3, c1.getCookCount(), "cook count");
+            eq("AED", c1.getCurrencyCode(), "currency");
+        });
+
+        test("Comparator sorts menu items by price and by prep time", () -> {
+            List<MenuItem> items = new ArrayList<>(MenuItemFactory.createDefaultMenu());
+            items.sort(MenuItem.BY_PRICE);
+            eq("Iced Tea", items.get(0).getName(), "cheapest first");
+            eq("Chicken Burger", items.get(items.size() - 1).getName(), "priciest last");
+            items.sort(MenuItem.BY_PREP_TIME);
+            eq("Iced Tea", items.get(0).getName(), "fastest first");
+        });
+
+        test("Custom Swing StatusBadgeIcon satisfies the Icon contract", () -> {
+            StatusBadgeIcon icon = new StatusBadgeIcon(12, java.awt.Color.BLUE);
+            eq(12, icon.getIconWidth(), "icon width");
+            eq(12, icon.getIconHeight(), "icon height");
+        });
+    }
+
     public static void main(String[] args) throws Exception {
         long start = System.currentTimeMillis();
         try {
             modelTests();
+            patternTests();
             kitchenTests();
             webTests();
         } finally {

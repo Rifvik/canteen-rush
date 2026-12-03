@@ -3,12 +3,11 @@ package canteen.service;
 import canteen.exception.InvalidOrderException;
 import canteen.exception.OutOfStockException;
 import canteen.model.BaseOrderLine;
-import canteen.model.BeverageItem;
-import canteen.model.DessertItem;
+import canteen.model.CanteenConfig;
 import canteen.model.ExtraCheeseDecorator;
-import canteen.model.FoodItem;
 import canteen.model.LargeSizeDecorator;
 import canteen.model.MenuItem;
+import canteen.model.MenuItemFactory;
 import canteen.model.Order;
 import canteen.model.OrderStatus;
 import canteen.model.Orderable;
@@ -37,9 +36,9 @@ import java.util.regex.Pattern;
  * file persistence, and Observer notifications.
  */
 public class KitchenManager {
-    private static final int COOK_COUNT = 3;
+    private static final int COOK_COUNT = CanteenConfig.getInstance().getCookCount();
     /** Ready orders nobody marks as collected are cleared from the pickup list after this long. */
-    public static final int AUTO_COLLECT_SECONDS = 15 * 60;
+    public static final int AUTO_COLLECT_SECONDS = (int) (CanteenConfig.getInstance().getReadyExpiryMillis() / 1000L);
     public static final int MAX_NAME_LENGTH = 30;
     private static final Pattern NAME_PATTERN = Pattern.compile("[\\p{L} .'-]+");
 
@@ -82,15 +81,8 @@ public class KitchenManager {
     }
 
     private void initDefaultMenu() {
-        // Prep times are in seconds: realistic kitchen times used for the wait estimates.
-        menu.add(new FoodItem("F1", "Chicken Burger", 18.00, 8 * 60, 20, false));
-        menu.add(new FoodItem("F2", "Veg Burger", 15.00, 7 * 60, 20, true));
-        menu.add(new FoodItem("F3", "Paneer Wrap", 16.00, 6 * 60, 18, true));
-        menu.add(new BeverageItem("B1", "Iced Tea", 8.00, 2 * 60, 50, true));
-        menu.add(new BeverageItem("B2", "Mango Smoothie", 12.00, 3 * 60, 25, true));
-        menu.add(new DessertItem("D1", "Chocolate Brownie", 10.00, 3 * 60, 15, true));
-        // Uses MenuItem.compareTo(MenuItem) via Comparable interface
-        Collections.sort(menu);
+        // Delegates object construction to Factory Method Pattern (MenuItemFactory)
+        menu.addAll(MenuItemFactory.createDefaultMenu());
     }
 
     private void loadPersistedState() {

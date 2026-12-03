@@ -11,9 +11,11 @@ import canteen.service.OrderListener;
 import javax.swing.*;
 import javax.swing.border.*;
 import java.awt.*;
+import java.awt.event.ActionEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -103,14 +105,23 @@ public class CanteenRushFrame extends JFrame implements OrderListener {
         JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 4));
         actions.setOpaque(false);
 
-        JButton restockBtn = styledButton("Restock menu", SECONDARY_SLATE);
-        restockBtn.addActionListener(e -> {
-            kitchen.restockAll();
-            menuList.repaint();
-        });
+        // Command Pattern (CSF213 Week 14: Swing AbstractAction)
+        Action restockCommand = new AbstractAction("Restock menu") {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                kitchen.restockAll();
+                menuList.repaint();
+            }
+        };
+        Action rushCommand = new AbstractAction("Rush hour") {
+            @Override
+            public void actionPerformed(ActionEvent e) {
+                handleRushHour();
+            }
+        };
 
-        JButton rushBtn = styledButton("Rush hour", PRIMARY_BLUE);
-        rushBtn.addActionListener(e -> handleRushHour());
+        JButton restockBtn = styledActionButton(restockCommand, SECONDARY_SLATE);
+        JButton rushBtn = styledActionButton(rushCommand, PRIMARY_BLUE);
 
         actions.add(restockBtn);
         actions.add(rushBtn);
@@ -119,10 +130,25 @@ public class CanteenRushFrame extends JFrame implements OrderListener {
     }
 
     private JPanel buildMenuPanel() {
-        JPanel panel = buildColumn("Menu (Sorted by Category)");
-        for (MenuItem item : kitchen.getMenu()) {
-            menuModel.addElement(item);
-        }
+        JPanel panel = buildColumn("Menu");
+
+        JPanel sortRow = new JPanel(new BorderLayout(8, 0));
+        sortRow.setOpaque(false);
+        sortRow.setAlignmentX(LEFT_ALIGNMENT);
+        sortRow.setMaximumSize(new Dimension(Integer.MAX_VALUE, 32));
+        JLabel sortLbl = new JLabel("Sort by:");
+        sortLbl.setFont(BODY_FONT.deriveFont(13f));
+        JComboBox<String> sortBox = new JComboBox<>(new String[]{
+                "Category (Comparable)", "Price (Comparator)", "Prep Time (Comparator)"
+        });
+        sortBox.setFont(BODY_FONT.deriveFont(13f));
+        sortBox.addActionListener(e -> populateMenuModel(sortBox.getSelectedIndex()));
+        sortRow.add(sortLbl, BorderLayout.WEST);
+        sortRow.add(sortBox, BorderLayout.CENTER);
+        panel.add(sortRow);
+        panel.add(Box.createVerticalStrut(6));
+
+        populateMenuModel(0);
 
         menuList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         menuList.setFixedCellHeight(68);
@@ -258,7 +284,8 @@ public class CanteenRushFrame extends JFrame implements OrderListener {
         section.setAlignmentX(LEFT_ALIGNMENT);
         section.setBorder(new EmptyBorder(0, 0, 8, 0));
 
-        JLabel header = new JLabel(title);
+        JLabel header = new JLabel(title, new StatusBadgeIcon(10, tint.darker().darker()), SwingConstants.LEFT);
+        header.setIconTextGap(8);
         header.setFont(BOLD_FONT.deriveFont(14f));
         header.setOpaque(true);
         header.setBackground(tint);
@@ -309,8 +336,34 @@ public class CanteenRushFrame extends JFrame implements OrderListener {
         return p;
     }
 
+    private void populateMenuModel(int sortMode) {
+        List<MenuItem> sorted = new ArrayList<>(kitchen.getMenu());
+        if (sortMode == 1) {
+            sorted.sort(MenuItem.BY_PRICE);
+        } else if (sortMode == 2) {
+            sorted.sort(MenuItem.BY_PREP_TIME);
+        } else {
+            Collections.sort(sorted);
+        }
+        menuModel.clear();
+        for (MenuItem item : sorted) {
+            menuModel.addElement(item);
+        }
+    }
+
+    private JButton styledActionButton(Action action, Color baseColor) {
+        JButton btn = new JButton(action);
+        styleButtonAppearance(btn, baseColor);
+        return btn;
+    }
+
     private JButton styledButton(String text, Color baseColor) {
         JButton btn = new JButton(text);
+        styleButtonAppearance(btn, baseColor);
+        return btn;
+    }
+
+    private void styleButtonAppearance(JButton btn, Color baseColor) {
         btn.setFont(BOLD_FONT);
         btn.setBackground(baseColor);
         btn.setForeground(Color.WHITE);
@@ -322,7 +375,6 @@ public class CanteenRushFrame extends JFrame implements OrderListener {
         btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         btn.getModel().addChangeListener(e ->
                 btn.setBackground(btn.getModel().isRollover() ? baseColor.darker() : baseColor));
-        return btn;
     }
 
     // ---------- Action Handlers ----------
@@ -358,13 +410,14 @@ public class CanteenRushFrame extends JFrame implements OrderListener {
             KitchenManager.PlacedOrderResult result = kitchen.placeOrder(nameField.getText(), cart);
             cart.clear();
             nameField.setText("");
-            refreshCart();
-            menuList.repaint();
             showReceiptDialog(result);
         } catch (InvalidOrderException ex) {
             showError("Invalid order", ex.getMessage());
         } catch (OutOfStockException ex) {
             showError("Out of stock", ex.getMessage());
+        } finally {
+            refreshCart();
+            menuList.repaint();
         }
     }
 

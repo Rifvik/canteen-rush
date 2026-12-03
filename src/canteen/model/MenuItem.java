@@ -1,6 +1,7 @@
 package canteen.model;
 
 import canteen.exception.OutOfStockException;
+import java.util.Comparator;
 
 /**
  * Abstract base class representing a menu item sold at the campus canteen.
@@ -9,6 +10,14 @@ import canteen.exception.OutOfStockException;
 public abstract class MenuItem implements Preparable, Comparable<MenuItem> {
     /** Items at or below this stock level are flagged as "low stock" on the menu. */
     public static final int LOW_STOCK_THRESHOLD = 5;
+
+    /** Comparator implementations (CSF213 Week 6) for alternative menu sort orders. */
+    public static final Comparator<MenuItem> BY_PRICE =
+            Comparator.comparingDouble(MenuItem::getBasePrice).thenComparing(MenuItem::getName);
+    public static final Comparator<MenuItem> BY_PREP_TIME =
+            Comparator.comparingInt(MenuItem::getPrepSeconds).thenComparing(MenuItem::getName);
+    public static final Comparator<MenuItem> BY_STOCK_DESC =
+            Comparator.comparingInt(MenuItem::getStock).reversed().thenComparing(MenuItem::getName);
 
     private final String id;
     private final String name;
@@ -72,6 +81,7 @@ public abstract class MenuItem implements Preparable, Comparable<MenuItem> {
             throw new OutOfStockException(name, stock);
         }
         stock -= quantity;
+        assert stock >= 0 : "Class invariant violated: stock became negative";
     }
 
     /**
@@ -81,6 +91,7 @@ public abstract class MenuItem implements Preparable, Comparable<MenuItem> {
         if (quantity > 0) {
             stock += quantity;
         }
+        assert stock >= 0 : "Class invariant violated: stock became negative";
     }
 
     public synchronized boolean isLowStock() {
