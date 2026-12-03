@@ -1,41 +1,64 @@
-# Canteen Rush
+# Canteen Rush — Campus Canteen Order & Kitchen Simulator
 
-A campus canteen order and kitchen simulator built in **Java Swing**.
+A modular, multithreaded desktop application built in **Java Swing** for **CSF213 / ECOM F213 / MAC F212 (Object Oriented Programming)**.
 
 ## Features
 
-- **Menu & Inventory**: Browse items with live stock counts; sold-out items are automatically blocked from selection and ordering.
-- **Cart & Customization**: Add items with optional *Extra cheese (+AED 3)* and *Large size (+AED 4)* modifiers, calculate live totals, and generate a formatted order receipt.
-- **Concurrent Kitchen Simulation**: Three background cook threads (`Cook 1`, `Cook 2`, `Cook 3`) pick up orders FIFO from a shared queue, prepare them according to the longest item prep time, and move them across the live **Order Board** (`Placed` → `Preparing` → `Ready`) and **Order History**.
-- **Rush Hour Mode**: Simulates a burst of 10 random customer orders to test concurrency and stock synchronization.
+- **Categorized & Sorted Menu**: Supports `FoodItem`, `BeverageItem`, and `DessertItem` subclasses sorted via `Comparable<MenuItem>`, with live inventory counts and prep-station notes.
+- **Dynamic Order Customization (Decorator Pattern)**: Wrap any menu item dynamically with `ExtraCheeseDecorator (+AED 3.00)` and/or `LargeSizeDecorator (+AED 4.00)`.
+- **Multithreaded Kitchen Pipeline**: Three concurrent daemon cook threads (`Cook 1`, `Cook 2`, `Cook 3`) process orders FIFO from a shared `BlockingQueue<Order>`, transitioning orders through `PLACED -> PREPARING -> READY`.
+- **Rush Hour & Restock Controls**: Simulate a 10-order campus rush burst to demonstrate thread synchronization, and reset stock levels with one click.
+- **Persistent File Storage**:
+  - Completed orders are appended to `data/order_history.csv` and reloaded automatically on restart.
+  - Current inventory counts are saved/restored via `data/inventory.csv`.
+  - Individual formatted customer receipts are exported to `data/receipts/receipt_<id>.txt`.
+- **Custom Exception Handling**: Domain-specific checked exceptions (`CanteenException`, `OutOfStockException`, `InvalidOrderException`) enforce order preconditions and inventory invariants.
+
+## Project Structure
+
+```text
+src/canteen/
+├── exception/
+│   ├── CanteenException.java        # Base checked domain exception
+│   ├── InvalidOrderException.java   # Validation precondition violation
+│   └── OutOfStockException.java     # Inventory invariant violation
+├── model/
+│   ├── Preparable.java              # Interface for kitchen items
+│   ├── MenuItem.java                # Abstract base class (Preparable, Comparable)
+│   ├── FoodItem.java                # Concrete subclass (Food)
+│   ├── BeverageItem.java            # Concrete subclass (Beverage)
+│   ├── DessertItem.java             # Concrete subclass (Dessert)
+│   ├── Orderable.java               # Decorator Component interface
+│   ├── BaseOrderLine.java           # Decorator Concrete Component
+│   ├── AddOnDecorator.java          # Abstract Decorator
+│   ├── ExtraCheeseDecorator.java    # Concrete Decorator (+AED 3.00)
+│   ├── LargeSizeDecorator.java      # Concrete Decorator (+AED 4.00)
+│   ├── OrderStatus.java             # Enum state machine (PLACED/PREPARING/READY)
+│   └── Order.java                   # Order aggregate with defensive list copy
+├── service/
+│   ├── OrderListener.java           # Custom Observer interface
+│   ├── FileStorageManager.java      # CSV & receipt File I/O persistence
+│   └── KitchenManager.java          # Thread pool, BlockingQueue, stock sync, Subject
+└── ui/
+    ├── CanteenRushFrame.java        # Swing JFrame UI (Observer, Composite, Strategy, Decorator)
+    └── CanteenRushApp.java          # Application entry point
+```
 
 ## Requirements
 
-- **JDK 16+** (uses `Stream.toList()` and switch expressions).
+- **JDK 17+** (tested on JDK 21)
 
-## How to Run
-
-Run directly as a single-file Java source program:
+## How to Compile & Run
 
 ```bash
-java CanteenRush.java
+javac -d out src/canteen/exception/*.java src/canteen/model/*.java src/canteen/service/*.java src/canteen/ui/*.java
+java -cp out canteen.ui.CanteenRushApp
 ```
 
-Or compile and run:
+On Windows PowerShell:
 
-```bash
-javac CanteenRush.java
-java CanteenRush
+```powershell
+$files = Get-ChildItem -Recurse -Filter *.java src | ForEach-Object { $_.FullName }
+javac -d out $files
+java -cp out canteen.ui.CanteenRushApp
 ```
-
-## Object-Oriented Programming Concepts Used
-
-- **Classes, Objects & Encapsulation**: Nested domain models (`MenuItem`, `Line`, `Order`, `Status`) with `final` immutable fields, accessors (`price()`, `total()`, `prepSeconds()`), and `private` UI/state encapsulation.
-- **Inheritance & Polymorphism**: `CanteenRush extends JFrame`; `Line` overrides `Object.toString()`.
-- **Multithreading & Synchronization**: Three daemon worker threads (`Thread`, `Thread.sleep`), `synchronized (menu)` blocks protecting stock updates, `BlockingQueue` (`LinkedBlockingQueue`) for FIFO producer–consumer order dispatch, `CopyOnWriteArrayList`, `AtomicInteger`, `volatile`, and `SwingUtilities.invokeLater` for thread-safe EDT updates.
-- **Exception Handling**: `try-catch` handling of `InterruptedException` in cook threads.
-- **Delegation Event Model & Design Patterns**:
-  - **Observer**: Swing listeners (`ActionListener`, `ListSelectionListener`, `ChangeListener`) and `DefaultListModel` updates.
-  - **Composite**: Nested `JPanel` containers composing the 3-column UI.
-  - **Strategy**: Interchangeable layout managers (`BorderLayout`, `GridLayout`, `BoxLayout`) and custom `ListCellRenderer`s.
-  - **Decorator**: `JScrollPane` adding scrollbars to lists/text areas and `CompoundBorder` layering borders.

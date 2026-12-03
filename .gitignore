@@ -1,3 +1,5 @@
 *.class
+out/
+data/
 .DS_Store
 Thumbs.db
